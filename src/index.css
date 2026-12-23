@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-ml-yellow: #ffe600;
+  --color-ml-yellow-dark: #f2d900;
+  --color-ml-blue: #1e56c5;
+  --color-ml-blue-hover: #17449f;
+  --color-ml-blue-soft: #e8f0fe;
+  --color-ml-green: #008744;
+  --color-ml-green-soft: #e6f4ec;
+  --color-ml-bg: #ededed;
+  --color-ml-ink: #1a1a1a;
+  --color-ml-muted: #666666;
+  --color-ml-line: #e5e5e5;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #ededed;
+    color: #1a1a1a;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-slide-up {
+  animation: fadeSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-in-right,
+  .animate-fade-slide-up {
+    animation: none;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Achadinhos em Oferta",
+  "description": "Loja virtual estilo marketplace com catálogo de eletrônicos, copos térmicos, smartwatches e perfumaria com galeria de fotos, vídeo review, cálculo de frete por CEP, cupom ACHADO10 e checkout no Pix.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
