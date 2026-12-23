@@ -13,7 +13,8 @@ export type CategoryId =
   | 'termicos'
   | 'smartwatches'
   | 'perfumaria'
-  | 'energia';
+  | 'energia'
+  | 'casa';
 
 export type SortOption =
   | 'relevance'

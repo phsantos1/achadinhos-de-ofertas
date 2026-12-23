@@ -61,14 +61,16 @@ export function ProductCard({
         </button>
 
         {/* Subtle video indicator in bottom-left */}
-        <button
-          type="button"
-          onClick={() => onOpenProduct(product.id)}
-          className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/95 border border-[#e5e5e5] text-[11px] font-medium text-[#444444] hover:text-[#1a1a1a] transition-colors"
-        >
-          <Play className="w-2.5 h-2.5 fill-current" />
-          Vídeo
-        </button>
+        {product.videoId && (
+          <button
+            type="button"
+            onClick={() => onOpenProduct(product.id)}
+            className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/95 border border-[#e5e5e5] text-[11px] font-medium text-[#444444] hover:text-[#1a1a1a] transition-colors"
+          >
+            <Play className="w-2.5 h-2.5 fill-current" />
+            Vídeo
+          </button>
+        )}
       </div>
 
       {/* Product info body */}

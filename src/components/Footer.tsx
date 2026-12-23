@@ -1,5 +1,7 @@
+import type { CategoryId } from '../types/store';
+
 interface FooterProps {
-  onSelectCategory: (cat: 'all' | 'flash' | 'audio' | 'termicos' | 'smartwatches' | 'perfumaria' | 'energia') => void;
+  onSelectCategory: (cat: CategoryId) => void;
   onOpenCepModal: () => void;
   onScrollToReviews: () => void;
 }
@@ -59,6 +61,15 @@ export function Footer({
                   className="hover:text-[#1e56c5] hover:underline"
                 >
                   Perfumaria
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('casa')}
+                  className="hover:text-[#1e56c5] hover:underline"
+                >
+                  Casa e banho
                 </button>
               </li>
             </ul>
