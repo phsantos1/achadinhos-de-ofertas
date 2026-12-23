@@ -605,18 +605,34 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
-                  {filteredProducts.map((product) => (
-                    <ProductCard
-                      key={product.id}
-                      product={product}
-                      isFavorite={favorites.includes(product.id)}
-                      onToggleFavorite={toggleFavorite}
-                      onOpenProduct={openProduct}
-                      onAddToCart={(id) => addToCart(id, 1)}
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
+                    {filteredProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        isFavorite={favorites.includes(product.id)}
+                        onToggleFavorite={toggleFavorite}
+                        onOpenProduct={openProduct}
+                        onAddToCart={(id) => addToCart(id, 1)}
+                      />
+                    ))}
+                  </div>
+
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="bg-white border border-[#e5e5e5] rounded-lg py-4 px-5 flex items-center justify-center gap-3"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-5 h-5 rounded-full border-[2.5px] border-[#e5e5e5] border-t-[#1e56c5] animate-spin motion-reduce:animate-none shrink-0"
                     />
-                  ))}
-                </div>
+                    <span className="text-[14px] font-medium text-[#333333]">
+                      Procurando ofertas imperdíveis...
+                    </span>
+                  </div>
+                </>
               )}
             </section>
 
