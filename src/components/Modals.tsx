@@ -242,7 +242,7 @@ export function WhatsAppModal({
 
   if (!open) return null;
 
-  const cleanPhone = phoneNumber.replace(/\D/g, '') || '5511926745301';
+  const cleanPhone = phoneNumber.replace(/\D/g, '') || '5511936745301';
   const waHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 
   const handleCopy = () => {

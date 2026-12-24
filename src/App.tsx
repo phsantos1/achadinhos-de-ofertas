@@ -103,7 +103,7 @@ export function App() {
       DEFAULT_STORE_CONFIG,
     );
     const digits = (saved.whatsapp || '').replace(/\D/g, '');
-    if (!digits || digits === '5511999999999') {
+    if (!digits || digits === '5511999999999' || digits === '5511926745301') {
       return { ...saved, whatsapp: DEFAULT_STORE_CONFIG.whatsapp };
     }
     return saved;

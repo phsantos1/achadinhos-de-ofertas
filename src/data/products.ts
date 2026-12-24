@@ -4,12 +4,12 @@ export const STORE_COUPON = 'ACHADO10';
 export const STORE_COUPON_PERCENT = 0.1; // 10% OFF extra no subtotal
 export const FREE_SHIPPING_THRESHOLD = 149;
 
-export const STORE_WHATSAPP_DISPLAY = '(11) 92674-5301';
+export const STORE_WHATSAPP_DISPLAY = '(11) 93674-5301';
 export const INSTALLMENT_OPTIONS = [1, 2, 3, 4, 6, 10];
 
 export const DEFAULT_STORE_CONFIG = {
   pixKey: 'pagamentos@achadinhosemoferta.com.br',
-  whatsapp: '5511926745301',
+  whatsapp: '5511936745301',
 };
 
 export const categories: Category[] = [

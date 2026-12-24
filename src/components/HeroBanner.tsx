@@ -57,7 +57,7 @@ export function HeroBanner({
               <strong className="text-[#F97316] font-bold">ACHADO10</strong>{' '}
               (+10% na sacola) e atendimento direto pelo{' '}
               <strong className="text-[#10B981] font-semibold">
-                WhatsApp (11) 92674-5301
+                WhatsApp (11) 93674-5301
               </strong>
               .
             </p>

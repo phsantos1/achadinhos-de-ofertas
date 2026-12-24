@@ -41,7 +41,7 @@ export function Footer({
               rastreio em até 24h úteis e parcelamento em até 10x sem juros.
               Pedidos direto pelo WhatsApp{' '}
               <strong className="text-white tabular-nums">
-                (11) 92674-5301
+                (11) 93674-5301
               </strong>
               .
             </p>
