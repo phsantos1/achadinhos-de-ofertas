@@ -1,134 +1,94 @@
-import { Star, CheckCircle2 } from 'lucide-react';
+import { BadgeCheck, Star } from 'lucide-react';
 import type { Product } from '../types/store';
 
 interface ReviewsSectionProps {
   products: Product[];
-  onOpenProduct: (id: string) => void;
+  onSelectProduct: (id: string) => void;
 }
 
-export function ReviewsSection({ products, onOpenProduct }: ReviewsSectionProps) {
-  const allReviews = products.flatMap((p) =>
-    p.reviews.map((r) => ({
-      ...r,
-      productId: p.id,
-      productName: p.shortName,
-    })),
-  );
-
-  const totalReviews = products.reduce((sum, p) => sum + p.reviewsCount, 0);
-  const distribution: [number, number][] = [
-    [5, 87],
-    [4, 9],
-    [3, 2],
-    [2, 1],
-    [1, 1],
-  ];
+export function ReviewsSection({
+  products,
+  onSelectProduct,
+}: ReviewsSectionProps) {
+  const featuredReviews = products
+    .flatMap((p) =>
+      p.reviews.slice(0, 1).map((rev) => ({
+        ...rev,
+        productId: p.id,
+        productName: p.shortName,
+      })),
+    )
+    .slice(0, 4);
 
   return (
     <section
-      id="reviews-section"
-      className="bg-white border border-[#e5e5e5] rounded-lg p-5 sm:p-8"
+      id="avaliacoes"
+      aria-label="Avaliações de clientes"
+      className="max-w-7xl mx-auto px-4 py-10"
     >
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#efefef]">
-        <div>
-          <h2 className="text-[20px] sm:text-[22px] font-semibold text-[#1a1a1a]">
-            Opiniões de quem comprou
-          </h2>
-          <p className="text-[13px] text-[#666666] mt-0.5 tabular-nums">
-            {totalReviews} avaliações verificadas · +1.240 pedidos enviados para todo o Brasil
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6">
-        {/* Rating summary column */}
-        <div className="lg:col-span-4 space-y-4">
-          <div className="flex items-center gap-4">
-            <span className="text-[48px] font-semibold text-[#1a1a1a] leading-none tabular-nums">
-              4.9
+      <div className="bg-white rounded-3xl border border-[#E2E8F0] p-6 sm:p-8 space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#F97316]">
+              Prova social real
+            </p>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] mt-1">
+              Quem já garantiu seu achado recomenda
+            </h2>
+          </div>
+          <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+            <Star
+              className="w-5 h-5 text-[#F97316] fill-[#F97316]"
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">4,9 / 5,0</span>
+            <span className="text-xs font-medium text-slate-500">
+              · +1.000 avaliações verificadas
             </span>
-            <div className="space-y-1">
-              <div className="flex items-center gap-0.5" aria-label="4,9 de 5 estrelas">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Star
-                    key={n}
-                    className="w-4 h-4 fill-[#1e56c5] text-[#1e56c5]"
-                  />
-                ))}
-              </div>
-              <p className="text-[13px] text-[#666666] tabular-nums">
-                98% recomendam a loja
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {distribution.map(([stars, pct]) => (
-              <div
-                key={stars}
-                className="flex items-center gap-3 text-[12px] text-[#555555] tabular-nums"
-              >
-                <span className="w-8 shrink-0 flex items-center gap-1">
-                  {stars} <Star className="w-3 h-3 fill-[#9ca3af] text-[#9ca3af]" />
-                </span>
-                <div className="flex-1 h-1.5 rounded-full bg-[#e5e5e5] overflow-hidden">
-                  <div
-                    className="h-full bg-[#1e56c5] rounded-full"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <span className="w-8 text-right shrink-0">{pct}%</span>
-              </div>
-            ))}
           </div>
         </div>
 
-        {/* Review items */}
-        <div className="lg:col-span-8 divide-y divide-[#efefef]">
-          {allReviews.slice(0, 6).map((rev) => (
-            <article key={rev.id} className="py-4 first:pt-0 last:pb-0 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-0.5">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <Star
-                      key={n}
-                      className={`w-3.5 h-3.5 ${
-                        n <= rev.rating
-                          ? 'fill-[#1e56c5] text-[#1e56c5]'
-                          : 'text-[#d4d4d4]'
-                      }`}
-                    />
-                  ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {featuredReviews.map((rev) => (
+            <article
+              key={rev.id}
+              className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-0.5">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`w-3.5 h-3.5 ${
+                          i < rev.rating
+                            ? 'text-[#F97316] fill-[#F97316]'
+                            : 'text-slate-200'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669]">
+                    <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Compra verificada
+                  </span>
                 </div>
-                <span className="text-[12px] text-[#767676]">{rev.date}</span>
+
+                <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                  “{rev.text}”
+                </p>
               </div>
 
-              <p className="text-[14px] text-[#333333] leading-relaxed">
-                {rev.text}
-              </p>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#666666]">
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-[#1a1a1a]">{rev.author}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{rev.city}</span>
-                  {rev.verified && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 text-[#008744]">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Compra verificada
-                      </span>
-                    </>
-                  )}
-                </div>
-
+              <div className="pt-2.5 border-t border-[#E2E8F0] space-y-1">
+                <p className="text-xs font-bold text-[#0F172A]">{rev.author}</p>
+                <p className="text-[11px] text-slate-500">{rev.city}</p>
                 <button
                   type="button"
-                  onClick={() => onOpenProduct(rev.productId)}
-                  className="text-[#1e56c5] hover:underline font-medium"
+                  onClick={() => onSelectProduct(rev.productId)}
+                  className="text-[11px] font-semibold text-[#F97316] hover:underline pt-0.5 block text-left"
                 >
-                  {rev.productName}
+                  Produto: {rev.productName}
                 </button>
               </div>
             </article>

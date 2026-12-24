@@ -1,150 +1,173 @@
-import { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Star, Zap } from 'lucide-react';
 import type { Product } from '../types/store';
+import {
+  calcDiscountPercent,
+  formatBRL,
+  splitPriceParts,
+} from '../data/products';
 import { ProductArtwork } from './ProductArtwork';
-import { calcDiscountPercent, splitPriceParts } from '../data/products';
 
 interface HeroBannerProps {
-  featuredProducts: Product[];
-  onOpenProduct: (id: string) => void;
-  onAddToCart: (id: string) => void;
+  featuredProduct: Product;
+  onSelectProduct: (id: string) => void;
+  onBuyFeatured: (product: Product, sourceEl: HTMLElement | null) => void;
+  onShowFlash: () => void;
+  onJumpToReviews: () => void;
 }
 
 export function HeroBanner({
-  featuredProducts,
-  onOpenProduct,
-  onAddToCart,
+  featuredProduct,
+  onSelectProduct,
+  onBuyFeatured,
+  onShowFlash,
+  onJumpToReviews,
 }: HeroBannerProps) {
-  const [index, setIndex] = useState(0);
-  const slides = featuredProducts.slice(0, 3);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setIndex((prev) => (prev + 1) % slides.length);
-    }, 6500);
-    return () => clearInterval(timer);
-  }, [slides.length]);
-
-  const current = slides[index] ?? slides[0];
-  if (!current) return null;
-
-  const discount = calcDiscountPercent(current.oldPrice, current.price);
-  const priceParts = splitPriceParts(current.price);
-
-  const prevSlide = () => setIndex((i) => (i - 1 + slides.length) % slides.length);
-  const nextSlide = () => setIndex((i) => (i + 1) % slides.length);
+  const discount = calcDiscountPercent(
+    featuredProduct.oldPrice,
+    featuredProduct.price,
+  );
+  const installmentValue = featuredProduct.price / featuredProduct.installments;
+  const priceParts = splitPriceParts(featuredProduct.price);
 
   return (
     <section
-      aria-label="Ofertas em destaque"
-      className="relative bg-white border border-[#e5e5e5] rounded-lg overflow-hidden"
+      aria-label="Destaque principal"
+      className="max-w-7xl mx-auto px-4 pt-5 pb-2"
     >
-      <div className="grid grid-cols-1 md:grid-cols-12 items-stretch min-h-[260px] sm:min-h-[300px]">
-        {/* Left copy column */}
-        <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center gap-3 sm:gap-4">
-          <div className="flex items-center gap-2 text-[12px] sm:text-[13px] text-[#666666]">
-            <span>Oferta em destaque</span>
-            <span aria-hidden="true">·</span>
-            <span>{current.brand}</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#008744] font-medium tabular-nums">
-              {discount}% OFF
-            </span>
+      <div className="rounded-3xl bg-[#0F172A] text-white overflow-hidden border border-slate-800 shadow-lg">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 p-6 sm:p-8 lg:p-10 items-center">
+          {/* Left Copy */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-slate-200">
+              <Zap className="w-3.5 h-3.5 text-[#F97316]" aria-hidden="true" />
+              <span>Curadoria diária com estoque no Brasil</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight leading-[1.08] text-white">
+              Achados verificados com preço real e{' '}
+              <span className="text-[#F97316]">envio rápido</span>
+            </h1>
+
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+              Originais lacrados em{' '}
+              <strong className="text-white font-semibold">
+                até 10x sem juros
+              </strong>
+              , cupom{' '}
+              <strong className="text-[#F97316] font-bold">ACHADO10</strong>{' '}
+              (+10% na sacola) e atendimento direto pelo{' '}
+              <strong className="text-[#10B981] font-semibold">
+                WhatsApp (11) 92674-5301
+              </strong>
+              .
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onShowFlash}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm transition-colors whitespace-nowrap shrink-0 shadow-md"
+              >
+                <span>Ver ofertas do dia</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onJumpToReviews}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+              >
+                <Star
+                  className="w-4 h-4 text-[#F97316] fill-[#F97316]"
+                  aria-hidden="true"
+                />
+                <span>Ver avaliações reais</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-slate-300 font-medium">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck
+                  className="w-4 h-4 text-[#10B981]"
+                  aria-hidden="true"
+                />
+                7 dias para troca garantida
+              </span>
+              <span className="text-slate-600 hidden sm:inline">·</span>
+              <span>Originais lacrados</span>
+              <span className="text-slate-600 hidden sm:inline">·</span>
+              <span>Frete Grátis acima de R$ 149</span>
+            </div>
           </div>
 
-          <h1 className="text-[24px] sm:text-[34px] font-bold leading-[1.18] tracking-tight text-[#1a1a1a] text-balance max-w-xl">
-            {current.shortName}
-          </h1>
+          {/* Right Highlight Card: Baseus EnerFill FM11 */}
+          <div className="lg:col-span-5">
+            <article className="rounded-2xl bg-white text-[#0F172A] p-4 sm:p-5 border border-[#E2E8F0] shadow-xl">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#F97316]">
+                  Destaque do dia
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#059669] text-[11px] font-extrabold tabular-nums">
+                  -{discount}% OFF
+                </span>
+              </div>
 
-          <p className="text-[14px] text-[#555555] max-w-md leading-relaxed">
-            {current.subtitle}. Envio com código de rastreio para todo o Brasil.
-          </p>
+              <button
+                type="button"
+                onClick={() => onSelectProduct(featuredProduct.id)}
+                className="w-full text-left group block"
+              >
+                <div className="relative rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] p-4 mb-3.5 aspect-[16/10] flex items-center justify-center overflow-hidden">
+                  <ProductArtwork
+                    shape={featuredProduct.shape}
+                    imageUrl={featuredProduct.primaryImage}
+                    alt={featuredProduct.name}
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                    idPrefix="hero"
+                  />
+                </div>
 
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-1 tabular-nums">
-            <span className="text-[13px] text-[#767676] line-through">
-              R$ {splitPriceParts(current.oldPrice).whole},{splitPriceParts(current.oldPrice).cents}
-            </span>
-            <span className="text-[28px] sm:text-[34px] font-semibold text-[#1a1a1a] leading-none">
-              R$ {priceParts.whole}
-              <sup className="text-[15px] font-semibold ml-0.5">{priceParts.cents}</sup>
-            </span>
-            <span className="text-[13px] font-medium text-[#008744]">
-              no Pix ou {current.installments}x sem juros
-            </span>
-          </div>
+                <h2 className="text-sm sm:text-base font-bold text-[#0F172A] leading-snug group-hover:text-[#F97316] transition-colors line-clamp-2">
+                  {featuredProduct.name}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+                  {featuredProduct.subtitle}
+                </p>
+              </button>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => onOpenProduct(current.id)}
-              className="px-6 py-2.5 rounded-md bg-[#1e56c5] hover:bg-[#17449f] text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0"
-            >
-              Ver produto
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddToCart(current.id)}
-              className="px-5 py-2.5 rounded-md bg-[#e8f0fe] hover:bg-[#d6e4fc] text-[#1e56c5] text-[14px] font-medium transition-colors whitespace-nowrap shrink-0"
-            >
-              Adicionar ao carrinho
-            </button>
+              <div className="mt-3.5 pt-3.5 border-t border-[#E2E8F0] flex items-end justify-between gap-3">
+                <div>
+                  <span className="block text-xs text-slate-400 line-through tabular-nums">
+                    {formatBRL(featuredProduct.oldPrice)}
+                  </span>
+                  <div className="flex items-baseline gap-0.5 text-[#0F172A] tabular-nums leading-none mt-0.5">
+                    <span className="text-xs font-bold mr-0.5">R$</span>
+                    <span className="text-2xl font-extrabold tracking-tight">
+                      {priceParts.whole}
+                    </span>
+                    <span className="text-xs font-bold">
+                      ,{priceParts.cents}
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-[#059669] mt-1 tabular-nums">
+                    em até {featuredProduct.installments}x de{' '}
+                    {formatBRL(installmentValue)} sem juros
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) =>
+                    onBuyFeatured(featuredProduct, e.currentTarget)
+                  }
+                  className="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0"
+                >
+                  + Sacola
+                </button>
+              </div>
+            </article>
           </div>
         </div>
-
-        {/* Right clean studio showcase */}
-        <div
-          className={`md:col-span-5 flex items-center justify-center p-6 sm:p-8 border-t md:border-t-0 md:border-l border-[#efefef] ${
-            current.primaryImage ? 'bg-white' : 'bg-[#f7f7f7]'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => onOpenProduct(current.id)}
-            aria-label={`Ver detalhes de ${current.name}`}
-            className="w-52 h-52 sm:w-64 sm:h-64 flex items-center justify-center transition-transform duration-200 hover:scale-[1.03]"
-          >
-            <ProductArtwork
-              shape={current.shape}
-              angleIndex={0}
-              imageUrl={current.primaryImage}
-              alt={current.name}
-              idPrefix="hero"
-            />
-          </button>
-        </div>
-      </div>
-
-      {/* Subtle carousel arrows */}
-      <button
-        type="button"
-        onClick={prevSlide}
-        aria-label="Oferta anterior"
-        className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/95 border border-[#e0e0e0] shadow-sm items-center justify-center text-[#1e56c5] hover:bg-white transition-colors"
-      >
-        <ChevronLeft className="w-4 h-4" />
-      </button>
-      <button
-        type="button"
-        onClick={nextSlide}
-        aria-label="Próxima oferta"
-        className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/95 border border-[#e0e0e0] shadow-sm items-center justify-center text-[#1e56c5] hover:bg-white transition-colors"
-      >
-        <ChevronRight className="w-4 h-4" />
-      </button>
-
-      {/* Bottom pagination dots */}
-      <div className="flex items-center justify-center gap-2 py-2.5 bg-white border-t border-[#f0f0f0]">
-        {slides.map((s, idx) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => setIndex(idx)}
-            aria-label={`Ir para oferta ${idx + 1}: ${s.shortName}`}
-            className={`h-1.5 rounded-full transition-all ${
-              idx === index ? 'w-5 bg-[#1e56c5]' : 'w-1.5 bg-[#d4d4d4] hover:bg-[#9ca3af]'
-            }`}
-          />
-        ))}
       </div>
     </section>
   );

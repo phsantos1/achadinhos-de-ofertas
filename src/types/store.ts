@@ -10,11 +10,10 @@ export type CategoryId =
   | 'all'
   | 'flash'
   | 'audio'
-  | 'termicos'
+  | 'casa'
   | 'smartwatches'
-  | 'perfumaria'
   | 'energia'
-  | 'casa';
+  | 'perfumaria';
 
 export type SortOption =
   | 'relevance'
@@ -73,7 +72,7 @@ export interface Product {
   soldCount: number;
   rating: number;
   reviewsCount: number;
-  ratingBreakdown: [number, number, number, number, number]; // 5★ down to 1★ percentages
+  ratingBreakdown: [number, number, number, number, number];
   mlUrl: string;
   videoId: string;
   videoTitle: string;
@@ -102,4 +101,9 @@ export interface ShippingQuote {
   daysMax: number;
   price: number;
   isFree: boolean;
+}
+
+export interface StoreConfig {
+  pixKey: string;
+  whatsapp: string;
 }

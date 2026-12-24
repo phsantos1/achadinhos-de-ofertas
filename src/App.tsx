@@ -1,19 +1,34 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Truck,
-  ShieldCheck,
-  CreditCard,
-  QrCode,
-  MapPin,
-  SearchX,
+  BadgeCheck,
   CheckCircle2,
-  X,
+  Clock,
+  Info,
+  MessageCircle,
+  ShieldCheck,
+  ShoppingBag,
+  SlidersHorizontal,
+  Zap,
 } from 'lucide-react';
+import type {
+  CartItem,
+  CategoryId,
+  Product,
+  ProductQuestion,
+  Review,
+  SortOption,
+  StoreConfig,
+} from './types/store';
+import {
+  DEFAULT_STORE_CONFIG,
+  STORE_COUPON,
+  STORE_COUPON_PERCENT,
+  STORE_WHATSAPP_DISPLAY,
+  categories,
+  formatBRL,
+  getKitDiscountRate,
+  products as baseProducts,
+} from './data/products';
 import { Header } from './components/Header';
 import { HeroBanner } from './components/HeroBanner';
 import { ProductCard } from './components/ProductCard';
@@ -23,79 +38,103 @@ import { CartDrawer } from './components/CartDrawer';
 import {
   CepModal,
   FavoritesDrawer,
-  PixModal,
   WhatsAppModal,
 } from './components/Modals';
 import { Footer } from './components/Footer';
-import {
-  categories,
-  products,
-  FREE_SHIPPING_THRESHOLD,
-  STORE_COUPON,
-  STORE_COUPON_VALUE,
-  calcDiscountPercent,
-} from './data/products';
-import type {
-  CartItem,
-  CategoryId,
-  ProductQuestion,
-  Review,
-  ShippingQuote,
-  SortOption,
-} from './types/store';
 
-function readStorage<T>(key: string, fallback: T): T {
+interface ToastState {
+  id: number;
+  message: string;
+  variant: 'success' | 'info' | 'error';
+}
+
+interface FlyingCartToken {
+  id: number;
+  startX: number;
+  startY: number;
+  deltaX: number;
+  deltaY: number;
+  active: boolean;
+}
+
+const STORAGE_KEYS = {
+  cart: 'achadinhos_cart_v2',
+  favorites: 'achadinhos_favs_v2',
+  cep: 'achadinhos_cep_v2',
+  coupon: 'achadinhos_coupon_v2',
+  config: 'achadinhos_config_v1',
+  customImages: 'achadinhos_custom_imgs_v1',
+  reviews: 'achadinhos_reviews_v1',
+  questions: 'achadinhos_questions_v1',
+};
+
+function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
   }
 }
 
-export default function App() {
-  const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
+export function App() {
+  const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('relevance');
-  const [currentProductId, setCurrentProductId] = useState<string | null>(null);
-  const [showPromoBar, setShowPromoBar] = useState(true);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(
+    null,
+  );
 
-  // Persisted storefront state
   const [cart, setCart] = useState<CartItem[]>(() =>
-    readStorage<CartItem[]>('achadinhos_cart_v1', []),
+    readJson<CartItem[]>(STORAGE_KEYS.cart, []),
   );
   const [favorites, setFavorites] = useState<string[]>(() =>
-    readStorage<string[]>('achadinhos_favs_v1', []),
+    readJson<string[]>(STORAGE_KEYS.favorites, []),
+  );
+  const [savedCep, setSavedCep] = useState<string>(() =>
+    readJson<string>(STORAGE_KEYS.cep, ''),
   );
   const [couponApplied, setCouponApplied] = useState<boolean>(() =>
-    readStorage<boolean>('achadinhos_coupon_v1', false),
+    readJson<boolean>(STORAGE_KEYS.coupon, false),
   );
-  const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(() =>
-    readStorage<ShippingQuote | null>('achadinhos_cep_v1', null),
+  const [storeConfig] = useState<StoreConfig>(() => {
+    const saved = readJson<StoreConfig>(
+      STORAGE_KEYS.config,
+      DEFAULT_STORE_CONFIG,
+    );
+    const digits = (saved.whatsapp || '').replace(/\D/g, '');
+    if (!digits || digits === '5511999999999') {
+      return { ...saved, whatsapp: DEFAULT_STORE_CONFIG.whatsapp };
+    }
+    return saved;
+  });
+  const [selectedInstallments, setSelectedInstallments] = useState<number>(10);
+  const [customImages, setCustomImages] = useState<Record<string, string[]>>(
+    () => readJson<Record<string, string[]>>(STORAGE_KEYS.customImages, {}),
   );
-  const [extraQuestions, setExtraQuestions] = useState<
+  const [customReviews, setCustomReviews] = useState<Record<string, Review[]>>(
+    () => readJson<Record<string, Review[]>>(STORAGE_KEYS.reviews, {}),
+  );
+  const [customQuestions, setCustomQuestions] = useState<
     Record<string, ProductQuestion[]>
-  >(() => readStorage('achadinhos_qa_v1', {}));
-  const [extraReviews, setExtraReviews] = useState<Record<string, Review[]>>(
-    () => readStorage('achadinhos_reviews_v1', {}),
+  >(() =>
+    readJson<Record<string, ProductQuestion[]>>(STORAGE_KEYS.questions, {}),
   );
 
-  // Overlays & modals
   const [cartOpen, setCartOpen] = useState(false);
-  const [favOpen, setFavOpen] = useState(false);
-  const [cepOpen, setCepOpen] = useState(false);
-  const [pixOpen, setPixOpen] = useState(false);
-  const [waOpen, setWaOpen] = useState(false);
-  const [orderCode, setOrderCode] = useState('AC2026');
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
+  const [cepModalOpen, setCepModalOpen] = useState(false);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waMessage, setWaMessage] = useState('');
+  const [cartPulseKey, setCartPulseKey] = useState(0);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [flyingTokens, setFlyingTokens] = useState<FlyingCartToken[]>([]);
 
-  // Toast feedback
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const toastTimer = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
-      localStorage.setItem('achadinhos_cart_v1', JSON.stringify(cart));
+      window.localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
     } catch {
       /* ignore quota */
     }
@@ -103,7 +142,10 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('achadinhos_favs_v1', JSON.stringify(favorites));
+      window.localStorage.setItem(
+        STORAGE_KEYS.favorites,
+        JSON.stringify(favorites),
+      );
     } catch {
       /* ignore quota */
     }
@@ -111,7 +153,18 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('achadinhos_coupon_v1', JSON.stringify(couponApplied));
+      window.localStorage.setItem(STORAGE_KEYS.cep, JSON.stringify(savedCep));
+    } catch {
+      /* ignore quota */
+    }
+  }, [savedCep]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.coupon,
+        JSON.stringify(couponApplied),
+      );
     } catch {
       /* ignore quota */
     }
@@ -119,617 +172,709 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('achadinhos_cep_v1', JSON.stringify(shippingQuote));
-    } catch {
-      /* ignore quota */
-    }
-  }, [shippingQuote]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('achadinhos_qa_v1', JSON.stringify(extraQuestions));
-    } catch {
-      /* ignore quota */
-    }
-  }, [extraQuestions]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        'achadinhos_reviews_v1',
-        JSON.stringify(extraReviews),
+      window.localStorage.setItem(
+        STORAGE_KEYS.config,
+        JSON.stringify(storeConfig),
       );
     } catch {
       /* ignore quota */
     }
-  }, [extraReviews]);
+  }, [storeConfig]);
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2600);
-  };
-
-  const copyText = (text: string, successMsg: string) => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard
-        .writeText(text)
-        .then(() => showToast(successMsg))
-        .catch(() => fallbackCopy(text, successMsg));
-    } else {
-      fallbackCopy(text, successMsg);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.customImages,
+        JSON.stringify(customImages),
+      );
+    } catch {
+      /* ignore quota */
     }
-  };
+  }, [customImages]);
 
-  const fallbackCopy = (text: string, successMsg: string) => {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    document.body.removeChild(el);
-    showToast(successMsg);
-  };
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.reviews,
+        JSON.stringify(customReviews),
+      );
+    } catch {
+      /* ignore quota */
+    }
+  }, [customReviews]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.questions,
+        JSON.stringify(customQuestions),
+      );
+    } catch {
+      /* ignore quota */
+    }
+  }, [customQuestions]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback(
+    (
+      message: string,
+      variant: 'success' | 'info' | 'error' = 'success',
+    ) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setToast({ id: Date.now(), message, variant });
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+      }, 3000);
+    },
+    [],
+  );
+
+  // Merge merchant-uploaded primary image when available
+  const products: Product[] = useMemo(
+    () =>
+      baseProducts.map((p) => {
+        const uploads = customImages[p.id];
+        if (uploads && uploads.length > 0) {
+          return { ...p, primaryImage: uploads[0] };
+        }
+        return p;
+      }),
+    [customImages],
+  );
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedProductId) ?? null,
+    [products, selectedProductId],
+  );
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = products.filter((p) => {
-      const matchCat =
-        activeCategory === 'all' ||
-        (activeCategory === 'flash' && p.isFlash) ||
-        p.category === activeCategory;
-      const matchSearch =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.subtitle.toLowerCase().includes(q) ||
-        p.categoryLabel.toLowerCase().includes(q);
-      return matchCat && matchSearch;
+      const catMatch =
+        selectedCategory === 'all'
+          ? true
+          : selectedCategory === 'flash'
+            ? p.isFlash
+            : p.category === selectedCategory;
+      const searchMatch = q
+        ? `${p.name} ${p.brand} ${p.categoryLabel} ${p.subtitle}`
+            .toLowerCase()
+            .includes(q)
+        : true;
+      return catMatch && searchMatch;
     });
 
-    const sorted = [...list];
-    if (sortBy === 'price_asc') sorted.sort((a, b) => a.price - b.price);
-    else if (sortBy === 'price_desc') sorted.sort((a, b) => b.price - a.price);
-    else if (sortBy === 'discount')
-      sorted.sort(
-        (a, b) =>
-          calcDiscountPercent(b.oldPrice, b.price) -
-          calcDiscountPercent(a.oldPrice, a.price),
-      );
-    else if (sortBy === 'best_sellers')
-      sorted.sort((a, b) => b.soldCount - a.soldCount);
-    return sorted;
-  }, [activeCategory, searchQuery, sortBy]);
+    switch (sortBy) {
+      case 'price_asc':
+        return [...list].sort((a, b) => a.price - b.price);
+      case 'price_desc':
+        return [...list].sort((a, b) => b.price - a.price);
+      case 'discount':
+        return [...list].sort(
+          (a, b) =>
+            (b.oldPrice - b.price) / b.oldPrice -
+            (a.oldPrice - a.price) / a.oldPrice,
+        );
+      case 'best_sellers':
+        return [...list].sort((a, b) => b.soldCount - a.soldCount);
+      default:
+        return list;
+    }
+  }, [products, selectedCategory, searchQuery, sortBy]);
 
-  const cartSummary = useMemo(() => {
-    let subtotal = 0;
-    let kitDiscount = 0;
-    let hasItemFreeShipping = false;
-    let totalCount = 0;
-
-    cart.forEach((item) => {
-      const p = products.find((x) => x.id === item.id);
-      if (!p) return;
-      const line = p.price * item.qty;
-      subtotal += line;
-      totalCount += item.qty;
-      if (item.qty >= 2) kitDiscount += line * 0.12;
-      if (item.qty >= 3 || p.freeShipping) hasItemFreeShipping = true;
-    });
-
-    const afterKit = Math.max(0, subtotal - kitDiscount);
-    const couponDiscount =
-      couponApplied && afterKit > 0 ? Math.min(STORE_COUPON_VALUE, afterKit) : 0;
-    const afterCoupon = Math.max(0, afterKit - couponDiscount);
-    const pixDiscount = afterCoupon * 0.05;
-    const freeShipping =
-      afterKit >= FREE_SHIPPING_THRESHOLD || hasItemFreeShipping;
-    const shippingCost =
-      shippingQuote && !freeShipping ? shippingQuote.price : 0;
-    const totalPix = Math.max(0, afterCoupon - pixDiscount + shippingCost);
-
-    return {
-      subtotal: afterKit,
-      totalCount,
-      totalPix,
-    };
-  }, [cart, couponApplied, shippingQuote]);
-
-  const activeProduct = useMemo(
-    () => products.find((p) => p.id === currentProductId) ?? null,
-    [currentProductId],
+  const cartCount = useMemo(
+    () => cart.reduce((acc, item) => acc + item.qty, 0),
+    [cart],
   );
 
-  const relatedProducts = useMemo(() => {
-    if (!activeProduct) return [];
-    return products.filter((p) => p.id !== activeProduct.id);
-  }, [activeProduct]);
+  const cartTotals = useMemo(() => {
+    let gross = 0;
+    let kitOff = 0;
+    const lines: string[] = [];
 
-  const openProduct = (id: string) => {
-    setCurrentProductId(id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const goHome = () => {
-    setCurrentProductId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const addToCart = (id: string, qty = 1, color?: string) => {
-    const p = products.find((x) => x.id === id);
-    if (!p) return;
-    const chosenColor = color ?? p.colorOptions[0] ?? 'Padrão';
-    setCart((prev) => {
-      const idx = prev.findIndex((i) => i.id === id && i.color === chosenColor);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], qty: next[idx].qty + qty };
-        return next;
-      }
-      return [...prev, { id, color: chosenColor, qty }];
+    cart.forEach((item) => {
+      const prod = products.find((p) => p.id === item.id);
+      if (!prod) return;
+      const lineGross = prod.price * item.qty;
+      const lineKit = lineGross * getKitDiscountRate(item.qty);
+      gross += lineGross;
+      kitOff += lineKit;
+      lines.push(
+        `• ${item.qty}x ${prod.shortName} (${item.color}) — ${formatBRL(lineGross - lineKit)}`,
+      );
     });
-    showToast(`${p.shortName} adicionado ao carrinho.`);
-  };
 
-  const buyNow = (id: string, qty = 1, color?: string) => {
-    addToCart(id, qty, color);
-    setCartOpen(true);
-  };
+    const afterKit = gross - kitOff;
+    const couponOff = couponApplied ? afterKit * STORE_COUPON_PERCENT : 0;
+    const totalCard = Math.max(0, afterKit - couponOff);
 
-  const changeCartQty = (id: string, color: string, delta: number) => {
+    return {
+      gross,
+      kitOff,
+      couponOff,
+      totalCard,
+      lines,
+    };
+  }, [cart, products, couponApplied]);
+
+  const launchFlyToCart = useCallback((sourceEl: HTMLElement | null) => {
+    const prefersReduced = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    const targetEl = document.getElementById('header-cart-btn');
+
+    if (prefersReduced || !sourceEl || !targetEl) {
+      setCartPulseKey((k) => k + 1);
+      return;
+    }
+
+    const srcRect = sourceEl.getBoundingClientRect();
+    const tgtRect = targetEl.getBoundingClientRect();
+    const startX = srcRect.left + srcRect.width / 2 - 14;
+    const startY = srcRect.top + srcRect.height / 2 - 14;
+    const endX = tgtRect.left + tgtRect.width / 2 - 14;
+    const endY = tgtRect.top + tgtRect.height / 2 - 14;
+
+    const id = Date.now() + Math.random();
+    setFlyingTokens((prev) => [
+      ...prev,
+      {
+        id,
+        startX,
+        startY,
+        deltaX: endX - startX,
+        deltaY: endY - startY,
+        active: false,
+      },
+    ]);
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setFlyingTokens((prev) =>
+          prev.map((tok) => (tok.id === id ? { ...tok, active: true } : tok)),
+        );
+      });
+    });
+
+    window.setTimeout(() => {
+      setFlyingTokens((prev) => prev.filter((tok) => tok.id !== id));
+      setCartPulseKey((k) => k + 1);
+    }, 620);
+  }, []);
+
+  const addToCart = useCallback(
+    (
+      product: Product,
+      color?: string,
+      qty = 1,
+      sourceEl: HTMLElement | null = null,
+      openDrawerAfter = false,
+    ) => {
+      const chosenColor = color || product.colorOptions[0] || 'Padrão';
+      setCart((prev) => {
+        const idx = prev.findIndex(
+          (i) => i.id === product.id && i.color === chosenColor,
+        );
+        if (idx >= 0) {
+          return prev.map((i, k) =>
+            k === idx ? { ...i, qty: i.qty + qty } : i,
+          );
+        }
+        return [...prev, { id: product.id, color: chosenColor, qty }];
+      });
+
+      launchFlyToCart(sourceEl);
+      showToast(`${product.shortName} adicionado à sacola!`, 'success');
+
+      if (openDrawerAfter) {
+        window.setTimeout(() => setCartOpen(true), 220);
+      }
+    },
+    [launchFlyToCart, showToast],
+  );
+
+  const handleUpdateQty = (id: string, color: string, delta: number) => {
     setCart((prev) =>
       prev
-        .map((item) =>
-          item.id === id && item.color === color
-            ? { ...item, qty: item.qty + delta }
-            : item,
+        .map((i) =>
+          i.id === id && i.color === color ? { ...i, qty: i.qty + delta } : i,
         )
-        .filter((item) => item.qty > 0),
+        .filter((i) => i.qty > 0),
     );
   };
 
-  const removeCartItem = (id: string, color: string) => {
-    setCart((prev) =>
-      prev.filter((item) => !(item.id === id && item.color === color)),
-    );
+  const handleRemoveItem = (id: string, color: string) => {
+    setCart((prev) => prev.filter((i) => !(i.id === id && i.color === color)));
+    showToast('Item removido da sacola.', 'info');
   };
 
-  const toggleFavorite = (id: string) => {
-    const p = products.find((x) => x.id === id);
+  const handleToggleFavorite = (id: string) => {
     setFavorites((prev) => {
       const exists = prev.includes(id);
-      if (p) {
-        showToast(
-          exists
-            ? `${p.shortName} removido dos favoritos.`
-            : `${p.shortName} salvo nos favoritos.`,
-        );
-      }
+      showToast(
+        exists ? 'Removido dos favoritos.' : 'Salvo nos seus favoritos!',
+        'info',
+      );
       return exists ? prev.filter((x) => x !== id) : [...prev, id];
     });
   };
 
-  const handleApplyCoupon = (code: string): boolean => {
+  const handleApplyCoupon = (code: string) => {
     if (code.trim().toUpperCase() === STORE_COUPON) {
       setCouponApplied(true);
-      showToast(`Cupom ${STORE_COUPON} aplicado!`);
+      showToast(`Cupom ${STORE_COUPON} aplicado: 10% OFF extra!`, 'success');
       return true;
     }
+    showToast(`Cupom inválido. Use ${STORE_COUPON} para 10% OFF.`, 'error');
     return false;
   };
 
-  const handleAskQuestion = (productId: string, text: string) => {
-    const newQ: ProductQuestion = {
-      id: `q-user-${Date.now()}`,
-      question: text,
-      askedAt: 'Agora mesmo',
-    };
-    setExtraQuestions((prev) => ({
-      ...prev,
-      [productId]: [newQ, ...(prev[productId] ?? [])],
-    }));
-    showToast('Pergunta enviada com sucesso.');
+  const buildCartWhatsAppMessage = () => {
+    const lines = [
+      'Olá! Quero finalizar meu pedido na *Achadinhos em Oferta*:',
+      '',
+      ...cartTotals.lines,
+    ];
+    if (cartTotals.kitOff > 0) {
+      lines.push(`Desconto progressivo (Kit): -${formatBRL(cartTotals.kitOff)}`);
+    }
+    if (cartTotals.couponOff > 0) {
+      lines.push(
+        `Cupom ${STORE_COUPON} (10%): -${formatBRL(cartTotals.couponOff)}`,
+      );
+    }
+    if (savedCep) {
+      lines.push(`CEP para envio: ${savedCep}`);
+    }
+    const instText =
+      selectedInstallments === 1
+        ? `1x de ${formatBRL(cartTotals.totalCard)} (à vista)`
+        : `${selectedInstallments}x de ${formatBRL(cartTotals.totalCard / selectedInstallments)} sem juros`;
+    lines.push('');
+    lines.push(`*Total:* ${formatBRL(cartTotals.totalCard)}`);
+    lines.push(`*Parcelamento escolhido:* ${instText}`);
+    return lines.join('\n');
   };
 
-  const handleSubmitReview = (
-    productId: string,
-    review: { author: string; city: string; rating: number; text: string },
+  const handleOpenWhatsAppCart = () => {
+    setCartOpen(false);
+    setWaMessage(buildCartWhatsAppMessage());
+    setWaModalOpen(true);
+  };
+
+  const handleOpenWhatsAppSingle = (
+    product: Product,
+    color: string,
+    qty: number,
+    totalCard: number,
+    installments: number,
   ) => {
-    const newR: Review = {
-      id: `rev-user-${Date.now()}`,
-      author: review.author,
-      city: review.city,
-      rating: review.rating,
-      text: review.text,
-      date: 'Hoje',
-      verified: false,
-    };
-    setExtraReviews((prev) => ({
-      ...prev,
-      [productId]: [newR, ...(prev[productId] ?? [])],
-    }));
-    showToast('Avaliação publicada. Obrigado!');
+    const instText =
+      installments === 1
+        ? `1x de ${formatBRL(totalCard)} (à vista)`
+        : `${installments}x de ${formatBRL(totalCard / installments)} sem juros`;
+    const msg = [
+      'Olá! Tenho interesse neste produto da *Achadinhos em Oferta*:',
+      '',
+      `• ${qty}x ${product.name} (${color})`,
+      savedCep ? `CEP para envio: ${savedCep}` : '',
+      '',
+      `*Total:* ${formatBRL(totalCard)}`,
+      `*Parcelamento escolhido:* ${instText}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    setWaMessage(msg);
+    setWaModalOpen(true);
   };
 
-  const openPixCheckout = () => {
-    if (cart.length === 0) return;
-    const randomCode = `AC${String(Math.floor(1000 + Math.random() * 9000))}`;
-    setOrderCode(randomCode);
-    setCartOpen(false);
-    setPixOpen(true);
-  };
-
-  const openWhatsAppCheckout = () => {
-    if (cart.length === 0) return;
-    setCartOpen(false);
-    setWaOpen(true);
-  };
-
-  const scrollToReviews = () => {
-    const el = document.getElementById('reviews-section');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  const resetFilters = () => {
-    setActiveCategory('all');
-    setSearchQuery('');
-    setSortBy('relevance');
-  };
-
-  const handleFooterCategory = (cat: CategoryId) => {
-    setActiveCategory(cat);
-    if (currentProductId) setCurrentProductId(null);
+  const handleSelectProduct = (id: string) => {
+    setSelectedProductId(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#ededed] text-[#1a1a1a]">
-      {/* Optional slim dismissible notice bar */}
-      {showPromoBar && (
-        <div className="bg-[#1f2937] text-white text-[12px] h-8 px-4 flex items-center justify-center relative">
-          <p className="truncate">
-            Use o cupom <strong className="font-semibold">{STORE_COUPON}</strong> na sacola · 5% OFF no Pix
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowPromoBar(false)}
-            aria-label="Fechar aviso"
-            className="absolute right-2 sm:right-4 p-1 text-white/75 hover:text-white"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+  const handleGoHome = () => {
+    setSelectedProductId(null);
+    setSelectedCategory('all');
+    setSearchQuery('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
-      {/* Marketplace Header */}
+  const handleSelectCategory = (cat: CategoryId) => {
+    setSelectedCategory(cat);
+    setSelectedProductId(null);
+    window.setTimeout(() => {
+      document
+        .getElementById('catalogo')
+        ?.scrollIntoView({ behavior: 'smooth' });
+    }, 60);
+  };
+
+  const handleJumpToReviews = () => {
+    setSelectedProductId(null);
+    window.setTimeout(() => {
+      document
+        .getElementById('avaliacoes')
+        ?.scrollIntoView({ behavior: 'smooth' });
+    }, 80);
+  };
+
+  const handleAddCustomImage = (productId: string, dataUrl: string) => {
+    setCustomImages((prev) => ({
+      ...prev,
+      [productId]: [dataUrl, ...(prev[productId] ?? [])].slice(0, 6),
+    }));
+  };
+
+  const handleRemoveCustomImage = (productId: string, index: number) => {
+    setCustomImages((prev) => ({
+      ...prev,
+      [productId]: (prev[productId] ?? []).filter((_, i) => i !== index),
+    }));
+    showToast('Foto removida da galeria.', 'info');
+  };
+
+  const handleSubmitReview = (productId: string, review: Review) => {
+    setCustomReviews((prev) => ({
+      ...prev,
+      [productId]: [review, ...(prev[productId] ?? [])],
+    }));
+  };
+
+  const handleSubmitQuestion = (productId: string, question: string) => {
+    setCustomQuestions((prev) => ({
+      ...prev,
+      [productId]: [
+        {
+          id: `q-user-${Date.now()}`,
+          question,
+          askedAt: 'Agora mesmo',
+        },
+        ...(prev[productId] ?? []),
+      ],
+    }));
+  };
+
+  const activeCategoryName =
+    categories.find((c) => c.id === selectedCategory)?.name ??
+    'Todos os achados';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F4F6FA] text-[#0F172A]">
       <Header
+        categories={categories}
+        selectedCategory={selectedCategory}
+        onSelectCategory={handleSelectCategory}
         searchQuery={searchQuery}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          if (currentProductId && q.trim().length > 0) {
-            /* Keep PDP open while typing; suggestions dropdown lets user jump directly */
-          }
-        }}
-        activeCategory={activeCategory}
-        onSelectCategory={setActiveCategory}
-        cartCount={cartSummary.totalCount}
+        onSearchChange={setSearchQuery}
+        allProducts={products}
+        onSelectProduct={handleSelectProduct}
+        onGoHome={handleGoHome}
+        onJumpToReviews={handleJumpToReviews}
+        onOpenCepModal={() => setCepModalOpen(true)}
+        cepLabel={savedCep ? `CEP ${savedCep}` : 'Informar CEP'}
         favoritesCount={favorites.length}
-        shippingQuote={shippingQuote}
-        products={products}
-        isProductView={Boolean(activeProduct)}
-        onGoHome={goHome}
-        onOpenProduct={openProduct}
+        onOpenFavorites={() => setFavoritesOpen(true)}
+        cartCount={cartCount}
+        cartPulseKey={cartPulseKey}
         onOpenCart={() => setCartOpen(true)}
-        onOpenFavorites={() => setFavOpen(true)}
-        onOpenCepModal={() => setCepOpen(true)}
-        onScrollToReviews={scrollToReviews}
       />
 
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-4 sm:py-6">
-        {/* Mobile non-sticky CEP strip */}
-        <button
-          type="button"
-          onClick={() => setCepOpen(true)}
-          className="md:hidden w-full mb-3 px-3 py-2 rounded-md bg-white border border-[#e5e5e5] flex items-center gap-2 text-[12px] text-[#333333]"
-        >
-          <MapPin className="w-4 h-4 text-[#1e56c5] shrink-0" />
-          {shippingQuote ? (
-            <span className="truncate tabular-nums">
-              Enviar para <strong>{shippingQuote.cep}</strong> ({shippingQuote.cityHint})
-            </span>
-          ) : (
-            <span>Informar CEP para calcular frete e prazo</span>
-          )}
-        </button>
-
-        {activeProduct ? (
+      <main className="flex-1">
+        {selectedProduct ? (
           <ProductDetail
-            key={activeProduct.id}
-            product={activeProduct}
-            relatedProducts={relatedProducts}
-            isFavorite={favorites.includes(activeProduct.id)}
-            shippingQuote={shippingQuote}
-            extraQuestions={extraQuestions[activeProduct.id] ?? []}
-            extraReviews={extraReviews[activeProduct.id] ?? []}
-            onGoHome={goHome}
-            onOpenProduct={openProduct}
-            onToggleFavorite={toggleFavorite}
-            onAddToCart={addToCart}
-            onBuyNow={buyNow}
-            onOpenCepModal={() => setCepOpen(true)}
-            onAskQuestion={handleAskQuestion}
+            product={selectedProduct}
+            customImages={customImages[selectedProduct.id] ?? []}
+            onAddCustomImage={handleAddCustomImage}
+            onRemoveCustomImage={handleRemoveCustomImage}
+            savedCep={savedCep}
+            onSaveCep={setSavedCep}
+            isFavorite={favorites.includes(selectedProduct.id)}
+            onToggleFavorite={handleToggleFavorite}
+            onBack={() => setSelectedProductId(null)}
+            onBuyNow={(prod, color, qty, sourceEl) =>
+              addToCart(prod, color, qty, sourceEl, true)
+            }
+            onAddToCart={(prod, color, qty, sourceEl) =>
+              addToCart(prod, color, qty, sourceEl, false)
+            }
+            onOpenWhatsAppSingle={handleOpenWhatsAppSingle}
+            customReviews={customReviews[selectedProduct.id] ?? []}
             onSubmitReview={handleSubmitReview}
+            customQuestions={customQuestions[selectedProduct.id] ?? []}
+            onSubmitQuestion={handleSubmitQuestion}
+            onShowToast={showToast}
           />
         ) : (
-          <div className="space-y-5 sm:space-y-6 animate-fade-slide-up">
-            {/* Hero Banner Carousel */}
-            {!searchQuery.trim() && activeCategory === 'all' && (
-              <HeroBanner
-                featuredProducts={[products[5], products[3], products[4]]}
-                onOpenProduct={openProduct}
-                onAddToCart={(id) => addToCart(id, 1)}
-              />
-            )}
+          <>
+            <HeroBanner
+              featuredProduct={products[0]}
+              onSelectProduct={handleSelectProduct}
+              onBuyFeatured={(prod, sourceEl) =>
+                addToCart(prod, prod.colorOptions[0], 1, sourceEl, false)
+              }
+              onShowFlash={() => handleSelectCategory('flash')}
+              onJumpToReviews={handleJumpToReviews}
+            />
 
-            {/* Benefits strip (classic Mercado Livre white bar) */}
+            {/* 4 Brand Seals Strip */}
             <section
-              aria-label="Benefícios da loja"
-              className="bg-white border border-[#e5e5e5] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-[#f0f0f0]"
+              aria-label="Selos de confiança da loja"
+              className="max-w-7xl mx-auto px-4 pt-5"
             >
-              <div className="p-3.5 sm:p-4 flex items-center gap-3">
-                <QrCode className="w-5 h-5 text-[#1e56c5] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[#1a1a1a] truncate">
-                    5% OFF no Pix
-                  </p>
-                  <p className="text-[12px] text-[#666666] truncate">
-                    Desconto automático
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 sm:p-4 flex items-center gap-3 border-l border-[#f0f0f0] lg:border-l-0">
-                <CreditCard className="w-5 h-5 text-[#1e56c5] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[#1a1a1a] truncate">
-                    Até 4x sem juros
-                  </p>
-                  <p className="text-[12px] text-[#666666] truncate">
-                    Parcelas no cartão
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 sm:p-4 flex items-center gap-3">
-                <Truck className="w-5 h-5 text-[#1e56c5] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[#1a1a1a] truncate">
-                    Envio rápido
-                  </p>
-                  <p className="text-[12px] text-[#666666] truncate">
-                    Todo o Brasil com rastreio
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 sm:p-4 flex items-center gap-3 border-l border-[#f0f0f0] lg:border-l-0">
-                <ShieldCheck className="w-5 h-5 text-[#1e56c5] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[#1a1a1a] truncate">
-                    Compra garantida
-                  </p>
-                  <p className="text-[12px] text-[#666666] truncate">
-                    Produtos originais lacrados
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* Filter & Sort toolbar + Catalog grid */}
-            <section className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[20px] sm:text-[22px] font-semibold text-[#1a1a1a]">
-                    {searchQuery.trim()
-                      ? `Resultados para "${searchQuery.trim()}"`
-                      : categories.find((c) => c.id === activeCategory)?.name ??
-                        'Produtos'}
-                  </h2>
-                  <p className="text-[13px] text-[#666666] tabular-nums">
-                    {filteredProducts.length}{' '}
-                    {filteredProducts.length === 1
-                      ? 'produto encontrado'
-                      : 'produtos encontrados'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 text-[13px]">
-                  <label htmlFor="sort-select" className="text-[#555555] whitespace-nowrap">
-                    Ordenar por:
-                  </label>
-                  <select
-                    id="sort-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortOption)}
-                    className="h-9 px-3 rounded-md border border-[#cccccc] bg-white text-[#1a1a1a] text-[13px] focus:outline-none focus:border-[#1e56c5]"
-                  >
-                    <option value="relevance">Mais relevantes</option>
-                    <option value="price_asc">Menor preço</option>
-                    <option value="price_desc">Maior preço</option>
-                    <option value="discount">Maior desconto</option>
-                    <option value="best_sellers">Mais vendidos</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Interactive category filter buttons */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                {categories.map((cat) => {
-                  const active = activeCategory === cat.id;
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  {
+                    icon: ShieldCheck,
+                    title: 'Garantia Achadinhos',
+                    desc: '7 dias para troca garantida',
+                  },
+                  {
+                    icon: BadgeCheck,
+                    title: 'Originais Lacrados',
+                    desc: 'Conferidos antes do envio',
+                  },
+                  {
+                    icon: Clock,
+                    title: 'Rastreio em 24h úteis',
+                    desc: 'Estoque pronto no Brasil',
+                  },
+                  {
+                    icon: Zap,
+                    title: 'Até 10x sem juros',
+                    desc: 'Pedido direto no WhatsApp',
+                  },
+                ].map((seal) => {
+                  const Icon = seal.icon;
                   return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setActiveCategory(cat.id)}
-                      className={`px-3.5 py-1.5 rounded-md text-[13px] whitespace-nowrap shrink-0 border transition-colors ${
-                        active
-                          ? 'bg-[#1e56c5] text-white border-[#1e56c5] font-medium'
-                          : 'bg-white text-[#333333] border-[#dcdcdc] hover:border-[#1e56c5] hover:text-[#1e56c5]'
-                      }`}
+                    <div
+                      key={seal.title}
+                      className="rounded-2xl bg-white border border-[#E2E8F0] px-3.5 py-3 flex items-center gap-3"
                     >
-                      {cat.name}
-                    </button>
+                      <span className="w-9 h-9 rounded-xl bg-[#10B981]/10 text-[#059669] flex items-center justify-center shrink-0">
+                        <Icon className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-[13px] font-bold text-[#0F172A] leading-tight">
+                          {seal.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {seal.desc}
+                        </p>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
+            </section>
 
-              {/* Product Grid */}
+            {/* Symmetric 8-Product Grid (4 cols desktop / 2 cols mobile) */}
+            <section
+              id="catalogo"
+              aria-label="Vitrine de ofertas"
+              className="max-w-7xl mx-auto px-4 pt-8 pb-4"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#F97316]">
+                    Vitrine selecionada
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] mt-0.5">
+                    {activeCategoryName}
+                    <span className="ml-2 text-sm font-semibold text-slate-400 tabular-nums">
+                      ({filteredProducts.length})
+                    </span>
+                  </h2>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 bg-white border border-[#E2E8F0] rounded-xl px-3 h-9">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#F97316]" aria-hidden="true" />
+                  <span className="hidden sm:inline">Ordenar:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    aria-label="Ordenar produtos"
+                    className="bg-transparent text-[#0F172A] font-bold focus:outline-none cursor-pointer"
+                  >
+                    <option value="relevance">Relevância</option>
+                    <option value="best_sellers">Mais vendidos</option>
+                    <option value="discount">Maior desconto</option>
+                    <option value="price_asc">Menor preço</option>
+                    <option value="price_desc">Maior preço</option>
+                  </select>
+                </label>
+              </div>
+
               {filteredProducts.length === 0 ? (
-                <div className="bg-white border border-[#e5e5e5] rounded-lg p-10 text-center space-y-3">
-                  <SearchX className="w-10 h-10 text-[#9ca3af] mx-auto" />
-                  <h3 className="text-[17px] font-semibold text-[#1a1a1a]">
-                    Nenhum produto encontrado
-                  </h3>
-                  <p className="text-[13px] text-[#666666]">
-                    Tente buscar por marca (JBL, Stanley, Xiaomi, Baseus) ou limpe os filtros.
+                <div className="bg-white rounded-3xl border border-[#E2E8F0] py-14 px-6 text-center space-y-3">
+                  <p className="text-base font-bold text-[#0F172A]">
+                    Nenhum achado encontrado para essa busca.
                   </p>
                   <button
                     type="button"
-                    onClick={resetFilters}
-                    className="mt-1 px-5 py-2 rounded-md bg-[#1e56c5] hover:bg-[#17449f] text-white text-[13px] font-medium"
+                    onClick={handleGoHome}
+                    className="px-5 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-bold hover:bg-[#1E293B]"
                   >
-                    Ver todos os produtos
+                    Mostrar todos os 8 produtos
                   </button>
                 </div>
               ) : (
-                <>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
-                    {filteredProducts.map((product) => (
-                      <ProductCard
-                        key={product.id}
-                        product={product}
-                        isFavorite={favorites.includes(product.id)}
-                        onToggleFavorite={toggleFavorite}
-                        onOpenProduct={openProduct}
-                        onAddToCart={(id) => addToCart(id, 1)}
-                      />
-                    ))}
-                  </div>
-
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="bg-white border border-[#e5e5e5] rounded-lg py-4 px-5 flex items-center justify-center gap-3"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-5 h-5 rounded-full border-[2.5px] border-[#e5e5e5] border-t-[#1e56c5] animate-spin motion-reduce:animate-none shrink-0"
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                  {filteredProducts.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      isFavorite={favorites.includes(product.id)}
+                      onToggleFavorite={handleToggleFavorite}
+                      onSelect={handleSelectProduct}
+                      onAddToCart={(prod, sourceEl) =>
+                        addToCart(prod, prod.colorOptions[0], 1, sourceEl, false)
+                      }
                     />
-                    <span className="text-[14px] font-medium text-[#333333]">
-                      Procurando ofertas imperdíveis...
-                    </span>
-                  </div>
-                </>
+                  ))}
+                </div>
               )}
+
+              {/* Requested spinning indicator */}
+              <div className="mt-8 flex items-center justify-center gap-3 py-4 px-5 rounded-2xl bg-white border border-[#E2E8F0] max-w-sm mx-auto shadow-sm">
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-5 rounded-full border-2 border-[#E2E8F0] border-t-[#F97316] animate-spin shrink-0"
+                />
+                <span className="text-xs sm:text-sm font-bold text-[#0F172A]">
+                  Procurando ofertas imperdíveis...
+                </span>
+              </div>
             </section>
 
-            {/* Social Proof & Verified Reviews */}
-            <ReviewsSection products={products} onOpenProduct={openProduct} />
-          </div>
+            <ReviewsSection
+              products={products}
+              onSelectProduct={handleSelectProduct}
+            />
+          </>
         )}
       </main>
 
-      {/* Footer */}
       <Footer
-        onSelectCategory={handleFooterCategory}
-        onOpenCepModal={() => setCepOpen(true)}
-        onScrollToReviews={() => {
-          if (activeProduct) {
-            setCurrentProductId(null);
-            setTimeout(scrollToReviews, 80);
-          } else {
-            scrollToReviews();
-          }
-        }}
+        onSelectCategory={handleSelectCategory}
+        onOpenCepModal={() => setCepModalOpen(true)}
+        onOpenCart={() => setCartOpen(true)}
       />
 
       {/* Drawers & Modals */}
       <CartDrawer
-        isOpen={cartOpen}
-        items={cart}
-        products={products}
-        couponApplied={couponApplied}
-        shippingQuote={shippingQuote}
+        open={cartOpen}
         onClose={() => setCartOpen(false)}
-        onChangeQty={changeCartQty}
-        onRemoveItem={removeCartItem}
+        cart={cart}
+        products={products}
+        onUpdateQty={handleUpdateQty}
+        onRemoveItem={handleRemoveItem}
+        couponApplied={couponApplied}
         onApplyCoupon={handleApplyCoupon}
         onRemoveCoupon={() => {
           setCouponApplied(false);
-          showToast('Cupom removido.');
+          showToast('Cupom removido.', 'info');
         }}
-        onOpenCepModal={() => setCepOpen(true)}
-        onCheckoutPix={openPixCheckout}
-        onCheckoutWhatsApp={openWhatsAppCheckout}
+        selectedInstallments={selectedInstallments}
+        onChangeInstallments={setSelectedInstallments}
+        onOpenWhatsAppCheckout={handleOpenWhatsAppCart}
       />
 
       <FavoritesDrawer
-        isOpen={favOpen}
+        open={favoritesOpen}
+        onClose={() => setFavoritesOpen(false)}
+        favorites={favorites}
         products={products}
-        favoriteIds={favorites}
-        onClose={() => setFavOpen(false)}
-        onOpenProduct={openProduct}
-        onToggleFavorite={toggleFavorite}
-        onAddToCart={(id) => addToCart(id, 1)}
+        onToggleFavorite={handleToggleFavorite}
+        onSelectProduct={handleSelectProduct}
       />
 
       <CepModal
-        isOpen={cepOpen}
-        currentQuote={shippingQuote}
-        subtotal={cartSummary.subtotal}
-        onClose={() => setCepOpen(false)}
-        onSaveCep={(quote) => {
-          setShippingQuote(quote);
-          showToast(`Frete atualizado para ${quote.cep}.`);
-        }}
-      />
-
-      <PixModal
-        isOpen={pixOpen}
-        total={cartSummary.totalPix}
-        orderCode={orderCode}
-        onClose={() => setPixOpen(false)}
-        onCopy={copyText}
-        onConfirmOrder={() => {
-          setCart([]);
-          setCouponApplied(false);
-          showToast(`Pedido #${orderCode} registrado com sucesso.`);
+        open={cepModalOpen}
+        onClose={() => setCepModalOpen(false)}
+        savedCep={savedCep}
+        onSaveCep={(cep) => {
+          setSavedCep(cep);
+          showToast(`CEP ${cep} atualizado!`, 'success');
         }}
       />
 
       <WhatsAppModal
-        isOpen={waOpen}
-        items={cart}
-        products={products}
-        total={cartSummary.totalPix}
-        onClose={() => setWaOpen(false)}
-        onCopy={copyText}
+        open={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        phoneNumber={storeConfig.whatsapp}
+        message={waMessage}
+        onCopySuccess={() =>
+          showToast('Resumo do pedido copiado!', 'success')
+        }
       />
 
-      {/* Toast */}
-      {toastMsg && (
+      {/* Quick WhatsApp Floating Button */}
+      <a
+        href={`https://wa.me/${storeConfig.whatsapp}?text=${encodeURIComponent('Olá! Vim pelo site Achadinhos em Oferta e quero tirar uma dúvida.')}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Chamar no WhatsApp ${STORE_WHATSAPP_DISPLAY}`}
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 h-12 rounded-full bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs sm:text-sm shadow-xl transition-transform hover:scale-105"
+      >
+        <MessageCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <span className="hidden sm:inline">Chamar no Zap</span>
+      </a>
+
+      {/* Fly-to-Cart animated tokens */}
+      {flyingTokens.map((tok) => (
+        <span
+          key={tok.id}
+          aria-hidden="true"
+          className="fixed z-[80] pointer-events-none w-7 h-7 rounded-full bg-[#F97316] text-white flex items-center justify-center shadow-lg"
+          style={{
+            left: tok.startX,
+            top: tok.startY,
+            transform: tok.active
+              ? `translate(${tok.deltaX}px, ${tok.deltaY}px) scale(0.35)`
+              : 'translate(0px, 0px) scale(1)',
+            opacity: tok.active ? 0.15 : 1,
+            transition:
+              'transform 0.58s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.58s ease',
+          }}
+        >
+          <ShoppingBag className="w-4 h-4" />
+        </span>
+      ))}
+
+      {/* Toast Notifications (replaces alert/confirm) */}
+      {toast && (
         <div
+          key={toast.id}
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-[#1f2937] text-white px-4 py-2.5 rounded-md shadow-lg text-[13px] font-medium flex items-center gap-2 whitespace-nowrap animate-fade-slide-up"
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-2xl shadow-xl border text-xs sm:text-sm font-bold flex items-center gap-2 animate-fade-slide-up max-w-[92vw] ${
+            toast.variant === 'error'
+              ? 'bg-rose-600 border-rose-500 text-white'
+              : toast.variant === 'info'
+                ? 'bg-[#0F172A] border-slate-700 text-white'
+                : 'bg-[#059669] border-emerald-500 text-white'
+          }`}
         >
-          <CheckCircle2 className="w-4 h-4 text-[#4ade80] shrink-0" />
-          <span>{toastMsg}</span>
+          {toast.variant === 'info' ? (
+            <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          )}
+          <span className="truncate">{toast.message}</span>
         </div>
       )}
     </div>
   );
 }
+
+export default App;

@@ -1,240 +1,249 @@
 import { useState } from 'react';
-import { X, Trash2, Plus, Minus, ShoppingBag, Truck, Tag } from 'lucide-react';
-import type { CartItem, Product, ShippingQuote } from '../types/store';
-import { ProductArtwork } from './ProductArtwork';
+import {
+  Check,
+  MessageCircle,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Tag,
+  Trash2,
+  Truck,
+  X,
+} from 'lucide-react';
+import type { CartItem, Product } from '../types/store';
 import {
   FREE_SHIPPING_THRESHOLD,
+  INSTALLMENT_OPTIONS,
   STORE_COUPON,
-  STORE_COUPON_VALUE,
+  STORE_COUPON_PERCENT,
+  STORE_WHATSAPP_DISPLAY,
   formatBRL,
+  getKitDiscountRate,
 } from '../data/products';
+import { ProductArtwork } from './ProductArtwork';
 
 interface CartDrawerProps {
-  isOpen: boolean;
-  items: CartItem[];
-  products: Product[];
-  couponApplied: boolean;
-  shippingQuote: ShippingQuote | null;
+  open: boolean;
   onClose: () => void;
-  onChangeQty: (id: string, color: string, delta: number) => void;
+  cart: CartItem[];
+  products: Product[];
+  onUpdateQty: (id: string, color: string, delta: number) => void;
   onRemoveItem: (id: string, color: string) => void;
+  couponApplied: boolean;
   onApplyCoupon: (code: string) => boolean;
   onRemoveCoupon: () => void;
-  onOpenCepModal: () => void;
-  onCheckoutPix: () => void;
-  onCheckoutWhatsApp: () => void;
+  selectedInstallments: number;
+  onChangeInstallments: (count: number) => void;
+  onOpenWhatsAppCheckout: () => void;
 }
 
 export function CartDrawer({
-  isOpen,
-  items,
-  products,
-  couponApplied,
-  shippingQuote,
+  open,
   onClose,
-  onChangeQty,
+  cart,
+  products,
+  onUpdateQty,
   onRemoveItem,
+  couponApplied,
   onApplyCoupon,
   onRemoveCoupon,
-  onOpenCepModal,
-  onCheckoutPix,
-  onCheckoutWhatsApp,
+  selectedInstallments,
+  onChangeInstallments,
+  onOpenWhatsAppCheckout,
 }: CartDrawerProps) {
   const [couponInput, setCouponInput] = useState('');
-  const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
 
-  if (!isOpen) return null;
+  if (!open) return null;
 
-  const enriched = items
+  const enrichedItems = cart
     .map((item) => {
       const product = products.find((p) => p.id === item.id);
       if (!product) return null;
-      const lineBase = product.price * item.qty;
-      const kitDiscount = item.qty >= 2 ? lineBase * 0.12 : 0;
+      const lineGross = product.price * item.qty;
+      const kitRate = getKitDiscountRate(item.qty);
+      const kitOff = lineGross * kitRate;
       return {
         ...item,
         product,
-        lineBase,
-        kitDiscount,
+        lineGross,
+        kitRate,
+        kitOff,
+        lineNet: lineGross - kitOff,
       };
     })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-  const subtotal = enriched.reduce((sum, i) => sum + i.lineBase, 0);
-  const kitDiscountTotal = enriched.reduce((sum, i) => sum + i.kitDiscount, 0);
-  const afterKit = Math.max(0, subtotal - kitDiscountTotal);
-  const couponDiscount = couponApplied && afterKit > 0 ? Math.min(STORE_COUPON_VALUE, afterKit) : 0;
-  const afterCoupon = Math.max(0, afterKit - couponDiscount);
-  const pixDiscount = afterCoupon * 0.05;
-  const hasFreeShipping =
-    afterKit >= FREE_SHIPPING_THRESHOLD ||
-    enriched.some((i) => i.qty >= 3 || i.product.freeShipping);
-  const shippingCost =
-    shippingQuote && !hasFreeShipping ? shippingQuote.price : 0;
-  const totalPix = Math.max(0, afterCoupon - pixDiscount + shippingCost);
+  const subtotalGross = enrichedItems.reduce(
+    (acc, item) => acc + item.lineGross,
+    0,
+  );
+  const kitDiscount = enrichedItems.reduce((acc, item) => acc + item.kitOff, 0);
+  const afterKit = subtotalGross - kitDiscount;
+  const couponDiscount = couponApplied ? afterKit * STORE_COUPON_PERCENT : 0;
+  const totalCard = Math.max(0, afterKit - couponDiscount);
+  const installmentValue = totalCard / selectedInstallments;
+  const hasFreeByItem = enrichedItems.some(
+    (i) => i.product.freeShipping || i.qty >= 3,
+  );
+  const freeShippingUnlocked =
+    hasFreeByItem || afterKit >= FREE_SHIPPING_THRESHOLD;
   const missingForFree = Math.max(0, FREE_SHIPPING_THRESHOLD - afterKit);
+  const freeProgress = freeShippingUnlocked
+    ? 100
+    : Math.min(100, (afterKit / FREE_SHIPPING_THRESHOLD) * 100);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleCouponSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = onApplyCoupon(couponInput);
-    if (ok) {
-      setCouponFeedback(`Cupom ${STORE_COUPON} aplicado (-${formatBRL(STORE_COUPON_VALUE)}).`);
+    if (onApplyCoupon(couponInput)) {
       setCouponInput('');
-    } else {
-      setCouponFeedback(`Cupom inválido. Tente ${STORE_COUPON}.`);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sacola de compras"
+    >
       <div
-        className="fixed inset-0 bg-black/50"
+        className="absolute inset-0 bg-[#0F172A]/60 backdrop-blur-[2px]"
         onClick={onClose}
-        aria-hidden="true"
       />
-      <aside
-        aria-label="Carrinho de compras"
-        className="relative z-10 w-full max-w-[440px] h-full bg-white shadow-2xl flex flex-col animate-slide-in-right"
-      >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-[#1a1a1a]" />
-            <h2 className="text-[17px] font-semibold text-[#1a1a1a]">
-              Carrinho ({items.reduce((s, i) => s + i.qty, 0)})
-            </h2>
+
+      <aside className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-slide-in-right">
+        {/* Drawer Header */}
+        <div className="px-5 py-4 bg-[#0F172A] text-white flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <ShoppingBag className="w-5 h-5 text-[#F97316]" aria-hidden="true" />
+            <h2 className="text-base font-extrabold">Sua sacola</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar carrinho"
-            className="w-8 h-8 rounded-md flex items-center justify-center text-[#555555] hover:bg-[#f2f2f2] transition-colors"
+            aria-label="Fechar sacola"
+            className="p-1.5 rounded-lg hover:bg-white/10 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Free shipping progress bar */}
-        {enriched.length > 0 && (
-          <div className="px-5 py-2.5 bg-[#f7f7f7] border-b border-[#e5e5e5] space-y-1.5">
-            <div className="flex items-center gap-2 text-[12px]">
-              <Truck className="w-4 h-4 text-[#008744] shrink-0" />
-              {hasFreeShipping ? (
-                <span className="text-[#008744] font-medium">
-                  Seu pedido tem frete grátis.
-                </span>
-              ) : (
-                <span className="text-[#333333] tabular-nums">
-                  Faltam <strong>{formatBRL(missingForFree)}</strong> para frete grátis.
-                </span>
-              )}
-            </div>
-            <div className="h-1.5 w-full bg-[#e0e0e0] rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#008744] rounded-full transition-all"
-                style={{
-                  width: `${
-                    hasFreeShipping
-                      ? 100
-                      : Math.min(100, (afterKit / FREE_SHIPPING_THRESHOLD) * 100)
-                  }%`,
-                }}
-              />
-            </div>
+        {/* Free Shipping Bar */}
+        <div className="px-5 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] space-y-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
+            <Truck
+              className={`w-4 h-4 shrink-0 ${
+                freeShippingUnlocked ? 'text-[#059669]' : 'text-[#F97316]'
+              }`}
+              aria-hidden="true"
+            />
+            {freeShippingUnlocked ? (
+              <span className="text-[#059669] font-bold">
+                Parabéns! Você ganhou Frete Grátis.
+              </span>
+            ) : (
+              <span>
+                Faltam{' '}
+                <strong className="text-[#F97316] tabular-nums">
+                  {formatBRL(missingForFree)}
+                </strong>{' '}
+                para Frete Grátis (ou 3 un. do mesmo item)
+              </span>
+            )}
           </div>
-        )}
+          <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${
+                freeShippingUnlocked ? 'bg-[#10B981]' : 'bg-[#F97316]'
+              }`}
+              style={{ width: `${freeProgress}%` }}
+            />
+          </div>
+        </div>
 
-        {/* Items list */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 divide-y divide-[#efefef]">
-          {enriched.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-3 py-12">
-              <ShoppingBag className="w-10 h-10 text-[#cccccc]" />
-              <div className="space-y-1">
-                <p className="text-[15px] font-medium text-[#1a1a1a]">
-                  Seu carrinho está vazio
-                </p>
-                <p className="text-[13px] text-[#666666]">
-                  Adicione produtos para ver descontos de kit e Pix.
-                </p>
+        {/* Items */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+          {enrichedItems.length === 0 ? (
+            <div className="py-16 text-center space-y-3">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#F1F5F9] text-slate-400 flex items-center justify-center">
+                <ShoppingBag className="w-7 h-7" aria-hidden="true" />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="mt-2 px-5 py-2 rounded-md bg-[#1e56c5] hover:bg-[#17449f] text-white text-[13px] font-medium"
-              >
-                Explorar ofertas
-              </button>
+              <p className="text-sm font-bold text-[#0F172A]">
+                Sua sacola está vazia
+              </p>
+              <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                Adicione produtos para aproveitar o cupom {STORE_COUPON} (+10%
+                OFF) e dividir em até 10x sem juros pelo WhatsApp.
+              </p>
             </div>
           ) : (
-            enriched.map((item) => (
+            enrichedItems.map((item) => (
               <div
                 key={`${item.id}-${item.color}`}
-                className="py-4 first:pt-0 last:pb-0 flex gap-3.5"
+                className="flex gap-3 p-3 rounded-2xl border border-[#E2E8F0] bg-white"
               >
-                <div
-                  className={`w-20 h-20 rounded-md border border-[#e5e5e5] p-1 shrink-0 flex items-center justify-center ${
-                    item.product.primaryImage ? 'bg-white' : 'bg-[#fafafa]'
-                  }`}
-                >
+                <div className="w-16 h-16 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-1 shrink-0 overflow-hidden">
                   <ProductArtwork
                     shape={item.product.shape}
-                    angleIndex={0}
                     imageUrl={item.product.primaryImage}
-                    alt={item.product.name}
+                    alt={item.product.shortName}
                     idPrefix={`cart-${item.id}`}
                   />
                 </div>
-                <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-[#1a1a1a] leading-snug line-clamp-2">
-                        {item.product.shortName}
-                      </p>
-                      <p className="text-[12px] text-[#666666]">
-                        {item.color}
-                      </p>
-                    </div>
+                    <p className="text-xs font-bold text-[#0F172A] line-clamp-2 leading-snug">
+                      {item.product.name}
+                    </p>
                     <button
                       type="button"
                       onClick={() => onRemoveItem(item.id, item.color)}
                       aria-label={`Remover ${item.product.shortName}`}
-                      className="text-[#888888] hover:text-[#dc2626] p-1 transition-colors"
+                      className="text-slate-400 hover:text-rose-600 shrink-0 p-0.5"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {item.color}
+                    {item.kitRate > 0 && (
+                      <span className="ml-1.5 font-bold text-[#059669]">
+                        · Kit -{Math.round(item.kitRate * 100)}%
+                      </span>
+                    )}
+                  </p>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center border border-[#d4d4d4] rounded-md bg-white">
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
                       <button
                         type="button"
-                        onClick={() => onChangeQty(item.id, item.color, -1)}
+                        onClick={() => onUpdateQty(item.id, item.color, -1)}
                         aria-label="Diminuir quantidade"
-                        className="w-7 h-7 flex items-center justify-center text-[#1e56c5] hover:bg-[#f5f5f5]"
+                        className="w-7 h-7 flex items-center justify-center hover:bg-slate-200 rounded-l-lg"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      <span className="w-7 text-center text-[13px] font-medium text-[#1a1a1a] tabular-nums">
+                      <span className="w-7 text-center text-xs font-bold tabular-nums">
                         {item.qty}
                       </span>
                       <button
                         type="button"
-                        onClick={() => onChangeQty(item.id, item.color, 1)}
+                        onClick={() => onUpdateQty(item.id, item.color, 1)}
                         aria-label="Aumentar quantidade"
-                        className="w-7 h-7 flex items-center justify-center text-[#1e56c5] hover:bg-[#f5f5f5]"
+                        className="w-7 h-7 flex items-center justify-center hover:bg-slate-200 rounded-r-lg"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
 
                     <div className="text-right tabular-nums">
-                      {item.kitDiscount > 0 && (
-                        <span className="text-[11px] text-[#008744] block leading-none mb-0.5">
-                          Kit -12% aplicado
+                      {item.kitOff > 0 && (
+                        <span className="block text-[10px] text-slate-400 line-through">
+                          {formatBRL(item.lineGross)}
                         </span>
                       )}
-                      <span className="text-[15px] font-medium text-[#1a1a1a]">
-                        {formatBRL(item.lineBase - item.kitDiscount)}
+                      <span className="text-sm font-extrabold text-[#0F172A]">
+                        {formatBRL(item.lineNet)}
                       </span>
                     </div>
                   </div>
@@ -244,108 +253,119 @@ export function CartDrawer({
           )}
         </div>
 
-        {/* Footer summary */}
-        {enriched.length > 0 && (
-          <div className="p-5 border-t border-[#e5e5e5] bg-[#fafafa] space-y-4">
-            {/* Coupon form */}
-            <div className="space-y-1.5">
-              {couponApplied ? (
-                <div className="flex items-center justify-between px-3 py-2 rounded-md bg-[#e6f4ec] border border-[#b7e1c7] text-[12px]">
-                  <span className="inline-flex items-center gap-1.5 text-[#008744] font-medium">
-                    <Tag className="w-3.5 h-3.5" />
-                    Cupom {STORE_COUPON} ativo (-{formatBRL(STORE_COUPON_VALUE)})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onRemoveCoupon}
-                    className="text-[#555555] hover:text-[#1a1a1a] underline"
-                  >
-                    Remover
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleApplyCoupon} className="flex gap-2">
+        {/* Footer Summary & Checkout */}
+        {enrichedItems.length > 0 && (
+          <div className="px-5 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] space-y-3">
+            {/* Coupon */}
+            {couponApplied ? (
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#059669]">
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  Cupom {STORE_COUPON} ativo (-10%)
+                </span>
+                <button
+                  type="button"
+                  onClick={onRemoveCoupon}
+                  className="text-slate-500 hover:text-rose-600 font-semibold"
+                >
+                  Remover
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleCouponSubmit} className="flex gap-2">
+                <div className="relative flex-1">
+                  <Tag
+                    className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
+                  />
                   <input
                     type="text"
                     value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value)}
-                    placeholder={`Cupom (ex: ${STORE_COUPON})`}
-                    className="flex-1 h-9 px-3 rounded-md border border-[#cccccc] bg-white text-[13px] uppercase placeholder:normal-case focus:outline-none focus:border-[#1e56c5]"
+                    onChange={(e) =>
+                      setCouponInput(e.target.value.toUpperCase())
+                    }
+                    placeholder={`Cupom ${STORE_COUPON}`}
+                    aria-label="Código de cupom"
+                    className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#E2E8F0] bg-white text-xs font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[#F97316]"
                   />
-                  <button
-                    type="submit"
-                    className="h-9 px-4 rounded-md border border-[#1e56c5] text-[#1e56c5] hover:bg-[#e8f0fe] text-[13px] font-medium transition-colors"
-                  >
-                    Aplicar
-                  </button>
-                </form>
-              )}
-              {couponFeedback && !couponApplied && (
-                <p className="text-[12px] text-[#dc2626]">{couponFeedback}</p>
-              )}
-            </div>
+                </div>
+                <button
+                  type="submit"
+                  className="px-3.5 h-9 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold transition-colors"
+                >
+                  Aplicar
+                </button>
+              </form>
+            )}
 
             {/* Totals */}
-            <div className="space-y-1.5 text-[13px] tabular-nums">
-              <div className="flex justify-between text-[#555555]">
-                <span>Produtos</span>
-                <span>{formatBRL(subtotal)}</span>
+            <div className="space-y-1.5 text-xs tabular-nums">
+              <div className="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span>{formatBRL(subtotalGross)}</span>
               </div>
-              {kitDiscountTotal > 0 && (
-                <div className="flex justify-between text-[#008744]">
-                  <span>Desconto kit (2+ un.)</span>
-                  <span>- {formatBRL(kitDiscountTotal)}</span>
+              {kitDiscount > 0 && (
+                <div className="flex justify-between text-[#059669] font-semibold">
+                  <span>Desconto progressivo (Kit)</span>
+                  <span>-{formatBRL(kitDiscount)}</span>
                 </div>
               )}
               {couponDiscount > 0 && (
-                <div className="flex justify-between text-[#008744]">
-                  <span>Cupom {STORE_COUPON}</span>
-                  <span>- {formatBRL(couponDiscount)}</span>
+                <div className="flex justify-between text-[#059669] font-semibold">
+                  <span>Cupom {STORE_COUPON} (10%)</span>
+                  <span>-{formatBRL(couponDiscount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#008744]">
-                <span>Desconto Pix (5%)</span>
-                <span>- {formatBRL(pixDiscount)}</span>
-              </div>
-              <div className="flex justify-between text-[#555555]">
-                <button
-                  type="button"
-                  onClick={onOpenCepModal}
-                  className="text-[#1e56c5] hover:underline text-left"
-                >
-                  {shippingQuote ? `Frete (${shippingQuote.cep})` : 'Calcular frete'}
-                </button>
-                <span className={hasFreeShipping ? 'text-[#008744] font-medium' : ''}>
-                  {hasFreeShipping
-                    ? 'Grátis'
-                    : shippingQuote
-                    ? formatBRL(shippingQuote.price)
-                    : 'A calcular'}
+              <div className="flex justify-between text-slate-600">
+                <span>Frete</span>
+                <span className={freeShippingUnlocked ? 'text-[#059669] font-bold' : ''}>
+                  {freeShippingUnlocked ? 'Grátis' : 'A calcular'}
                 </span>
               </div>
-              <div className="flex justify-between pt-2.5 border-t border-[#e5e5e5] text-[17px] font-semibold text-[#1a1a1a]">
-                <span>Total no Pix</span>
-                <span>{formatBRL(totalPix)}</span>
+              <div className="pt-2 border-t border-[#E2E8F0] flex justify-between items-baseline">
+                <span className="text-xs font-bold text-[#0F172A]">Total</span>
+                <span className="text-lg font-extrabold text-[#0F172A]">
+                  {formatBRL(totalCard)}
+                </span>
               </div>
+              <p className="text-xs font-bold text-[#059669] text-right">
+                {selectedInstallments === 1
+                  ? `à vista (${formatBRL(totalCard)})`
+                  : `${selectedInstallments}x de ${formatBRL(installmentValue)} sem juros`}
+              </p>
             </div>
 
-            {/* Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onCheckoutPix}
-                className="py-2.5 px-4 rounded-md bg-[#1e56c5] hover:bg-[#17449f] text-white text-[14px] font-medium transition-colors"
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cart-installments"
+                className="block text-[11px] font-bold text-[#0F172A]"
               >
-                Pagar no Pix
-              </button>
-              <button
-                type="button"
-                onClick={onCheckoutWhatsApp}
-                className="py-2.5 px-4 rounded-md bg-[#008744] hover:bg-[#006f37] text-white text-[14px] font-medium transition-colors"
+                Dividir em quantas vezes sem juros?
+              </label>
+              <select
+                id="cart-installments"
+                value={selectedInstallments}
+                onChange={(e) => onChangeInstallments(Number(e.target.value))}
+                className="w-full h-9 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-bold text-[#0F172A] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#F97316]"
               >
-                Pedir no WhatsApp
-              </button>
+                {INSTALLMENT_OPTIONS.map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1
+                      ? `1x de ${formatBRL(totalCard)} (à vista)`
+                      : `${n}x de ${formatBRL(totalCard / n)} sem juros`}
+                  </option>
+                ))}
+              </select>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenWhatsAppCheckout}
+              className="w-full h-12 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+            >
+              <MessageCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Chamar no WhatsApp {STORE_WHATSAPP_DISPLAY}</span>
+            </button>
           </div>
         )}
       </aside>
